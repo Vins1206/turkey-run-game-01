@@ -97,6 +97,12 @@ export function drawTurkey(ctx, x, feetY, phase, opts) {
     ctx.globalAlpha = 1;
     return;
   }
+  // Squash and stretch: landing flattens the turkey, jumping stretches it.
+  const squash = o.squash || 0;
+  ctx.save();
+  ctx.translate(x, feetY);
+  ctx.scale(1 + squash * 0.18, 1 - squash * 0.22);
+  ctx.translate(-x, -feetY);
   // Tail fan.
   for (let i = -2; i <= 2; i += 1) {
     ctx.save();
@@ -160,13 +166,28 @@ export function drawTurkey(ctx, x, feetY, phase, opts) {
   ctx.beginPath();
   ctx.arc(x + 21, feetY - 53 + bob, 1.8, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
   ctx.globalAlpha = 1;
 }
 
-export function drawFarmer(ctx, x, feetY, phase, mode) {
+export function drawFarmer(ctx, x, feetY, phase, mode, opts) {
   const bob = Math.sin(phase * 2) * 1.5;
   const legSwing = Math.sin(phase) * 11;
   const searching = mode === 'search';
+  const lunging = !!(opts && opts.lunging);
+  if (lunging) {
+    // Speed streaks behind a lunging farmer sell the burst.
+    ctx.strokeStyle = 'rgba(255,243,214,0.75)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i += 1) {
+      const ly = feetY - 26 - i * 16;
+      ctx.beginPath();
+      ctx.moveTo(x - 18, ly);
+      ctx.lineTo(x - 58 - i * 10, ly);
+      ctx.stroke();
+    }
+  }
   // Legs.
   ctx.strokeStyle = '#3d5a80';
   ctx.lineWidth = 7;
@@ -363,6 +384,34 @@ function drawBackground(ctx, zoneIndex, camX, time) {
   drawCloud(ctx, 180 - (camX * 0.08) % 1200, 66, 1, 'rgba(255,244,220,0.9)');
   drawCloud(ctx, 560 - (camX * 0.12) % 1200, 110, 0.8, 'rgba(255,244,220,0.75)');
   drawCloud(ctx, 900 - (camX * 0.05) % 1200, 48, 1.1, 'rgba(255,244,220,0.85)');
+  // Autumn leaves drifting down — the scene is alive even between jumps.
+  const leafColors = ['#e07b24', '#d9a441', '#c0392b', '#b8862e'];
+  for (let i = 0; i < 12; i += 1) {
+    const lx = (((i * 173 + time * 36 + camX * 0.25) % 1040) + 1040) % 1040 - 40;
+    const ly = (((i * 97 + time * 24) % 300) + 300) % 300 + 20;
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(Math.sin(time * 2 + i) * 0.9);
+    ctx.fillStyle = leafColors[i % 4];
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 7, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  // Two birds crossing the sky.
+  ctx.strokeStyle = '#5a3a1a';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 2; i += 1) {
+    const bx = (((i * 520 + time * 28 + camX * 0.1) % 1120) + 1120) % 1120 - 80;
+    const by = 56 + i * 34 + Math.sin(time * 1.5 + i * 2) * 6;
+    const flap = Math.sin(time * 9 + i * 3) * 4;
+    ctx.beginPath();
+    ctx.moveTo(bx - 9, by);
+    ctx.quadraticCurveTo(bx - 3, by - 6 - flap, bx, by);
+    ctx.quadraticCurveTo(bx + 3, by - 6 - flap, bx + 9, by);
+    ctx.stroke();
+  }
   // Distant hills.
   ctx.fillStyle = zoneIndex === 2 ? '#a85f3c' : '#7a9a4d';
   ctx.beginPath();
@@ -397,6 +446,24 @@ function drawBackground(ctx, zoneIndex, camX, time) {
     ctx.moveTo(0, 330);
     ctx.lineTo(VIEW.width, 330);
     ctx.stroke();
+    // A set dinner table with a silver dome cloche — the main course the
+    // turkey is running from, made visible in the kitchen.
+    const tStart = Math.floor(camX / 900) * 900;
+    for (let wx = tStart; wx < camX + VIEW.width + 900; wx += 900) {
+      const sx = wx - camX;
+      ctx.fillStyle = '#7a4a2a';
+      ctx.fillRect(sx, GROUND_Y - 46, 120, 9);
+      ctx.fillRect(sx + 8, GROUND_Y - 37, 8, 37);
+      ctx.fillRect(sx + 104, GROUND_Y - 37, 8, 37);
+      ctx.fillStyle = '#fff8e6';
+      ctx.fillRect(sx + 4, GROUND_Y - 55, 112, 10);
+      ctx.fillStyle = '#c8ccd2';
+      ctx.beginPath();
+      ctx.arc(sx + 60, GROUND_Y - 55, 24, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#8a97a8';
+      ctx.fillRect(sx + 55, GROUND_Y - 60, 10, 5);
+    }
   } else {
     // Fence posts marching past in the farmyard and barn.
     const start = Math.floor(camX / 120) * 120;
@@ -470,6 +537,14 @@ export function drawHud(ctx, world, score, best) {
     ctx.fill();
   }
   ctx.textAlign = 'left';
+  // Combo multiplier, when the turkey is chaining corn.
+  if (world.comboMult > 1) {
+    ctx.fillStyle = '#ffd94d';
+    ctx.font = 'bold 16px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`COMBO x${world.comboMult}`, VIEW.width - 330, 32);
+    ctx.textAlign = 'left';
+  }
   // Dash meter, left of the hearts so nothing overlaps.
   const dashReady = world.turkey.dashCooldown <= 0;
   const dashX = VIEW.width - 300;
@@ -489,7 +564,7 @@ export function drawHud(ctx, world, score, best) {
     ctx.font = 'bold 18px system-ui, sans-serif';
     ctx.textAlign = 'center';
     const blink = Math.floor(world.time * 6) % 2 === 0;
-    if (blink) ctx.fillText('! THE FARMER IS RIGHT BEHIND YOU !', VIEW.width / 2, 92);
+    if (blink) ctx.fillText(world.rush ? 'FREEDOM RUSH — THE FARMER IS SPRINTING!' : '! THE FARMER IS RIGHT BEHIND YOU !', VIEW.width / 2, 92);
     ctx.textAlign = 'left';
   }
   // Controls reminder, small and out of the way.
@@ -553,11 +628,17 @@ export function drawPlayScene(ctx, world, score, best) {
   // The turkey sits right of centre, so the chasing farmer stays visible
   // at the left edge instead of running off screen.
   const camX = Math.max(0, world.turkey.x - 460);
+  ctx.save();
+  if (world.shake > 0) {
+    ctx.translate(Math.sin(world.time * 91) * world.shake * 0.6, Math.cos(world.time * 113) * world.shake * 0.5);
+  }
   drawBackground(ctx, world.zoneIndex, camX, world.time);
   drawWorldObjects(ctx, world, camX);
   // The farmer, behind the turkey.
   const farmerSX = world.farmer.x - camX;
-  drawFarmer(ctx, farmerSX, GROUND_Y, world.farmer.runPhase, world.farmer.mode);
+  drawFarmer(ctx, farmerSX, GROUND_Y, world.farmer.runPhase, world.farmer.mode, {
+    lunging: world.farmer.lungeTimer > 0 || world.farmer.lungeWindup > 0,
+  });
   if (world.lastShout && world.farmer.shoutTimer > 2.2) {
     drawSpeechBubble(ctx, Math.max(8, farmerSX - 30), GROUND_Y - 118, world.lastShout);
   }
@@ -567,7 +648,21 @@ export function drawPlayScene(ctx, world, score, best) {
     hidden: world.turkey.hidden,
     invuln: world.turkey.invulnTimer > 0,
     dashing: world.turkey.dashTimer > 0,
+    squash: world.turkey.squash,
   });
+  // Dash speed lines streaking behind the turkey.
+  if (world.turkey.dashTimer > 0) {
+    ctx.strokeStyle = 'rgba(255,243,214,0.7)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i += 1) {
+      const ly = world.turkey.y - 20 - i * 14;
+      ctx.beginPath();
+      ctx.moveTo(turkeySX - 30, ly);
+      ctx.lineTo(turkeySX - 90 - i * 12, ly);
+      ctx.stroke();
+    }
+  }
   if (world.turkey.hidden) {
     ctx.fillStyle = '#fff3d6';
     ctx.font = 'bold 14px system-ui, sans-serif';
@@ -589,6 +684,27 @@ export function drawPlayScene(ctx, world, score, best) {
   ctx.fillText('FREEDOM WOODS', VIEW.width / 2, VIEW.height - 34);
   ctx.textAlign = 'left';
   drawHud(ctx, world, score, best);
+  // Zone banners: a new stage (or the Freedom Rush) announces itself.
+  if (world.banner) {
+    const b = world.banner;
+    ctx.globalAlpha = Math.min(1, b.timer);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd94d';
+    ctx.font = 'bold 44px system-ui, sans-serif';
+    ctx.fillText(b.text, VIEW.width / 2, 170);
+    ctx.fillStyle = '#fff3d6';
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.fillText(b.sub, VIEW.width / 2, 202);
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  }
+  // A soft vignette pulls the eye to the chase.
+  const vg = ctx.createRadialGradient(VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.45, VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.85);
+  vg.addColorStop(0, 'rgba(40,20,8,0)');
+  vg.addColorStop(1, 'rgba(40,20,8,0.22)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.restore();
 }
 
 export function drawTitleScreen(ctx, world, best) {
@@ -619,7 +735,7 @@ export function drawTitleScreen(ctx, world, best) {
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillStyle = '#fff3d6';
   ctx.fillText('SPACE / CLICK — jump      SHIFT — dash      DOWN — hide in hay', VIEW.width / 2, 268);
-  ctx.fillText('Grab corn for points. Dodge the carving knives. Mind the oven.', VIEW.width / 2, 290);
+  ctx.fillText('Chain corn for COMBOS  •  near misses +100  •  dodge the knives  •  mind the oven.', VIEW.width / 2, 290);
   // Start button.
   ctx.fillStyle = '#e07b24';
   roundRect(ctx, VIEW.width / 2 - 130, 308, 260, 48, 12);
@@ -682,7 +798,7 @@ export function drawEndScreen(ctx, world, score, best) {
   ctx.font = '18px system-ui, sans-serif';
   const metres = Math.floor(world.turkey.x / PX_PER_METRE);
   ctx.fillText(`Distance ${metres} m of ${ESCAPE_METRES} m  •  Best ${Math.max(best, score)}`, VIEW.width / 2, 274);
-  ctx.fillText(`Lives left: ${world.lives}  •  Corn bonus included in your score`, VIEW.width / 2, 300);
+  ctx.fillText(`Lives left: ${world.lives}  •  Best combo x${world.bestCombo}  •  Score includes corn + near misses`, VIEW.width / 2, 300);
   // Restart button.
   ctx.fillStyle = '#e07b24';
   roundRect(ctx, VIEW.width / 2 - 130, 330, 260, 48, 12);

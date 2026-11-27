@@ -29,6 +29,12 @@ export const FARMER = {
   catchDistance: 30,
   throwCooldown: 2.4,
   throwRange: 430,
+  // The lunge: a telegraphed burst when he gets close — 0.4 s crouch and
+  // shout, then 0.45 s at 700 px/s. A dash (or a haystack) answers it.
+  lungeSpeed: 700,
+  lungeTime: 0.45,
+  lungeWindupTime: 0.4,
+  lungeCooldown: 4.5,
 };
 
 export const GRAVITY = 2300;

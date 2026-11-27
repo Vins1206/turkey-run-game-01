@@ -3,7 +3,10 @@
 // screenshots/ into /output and writes /output/dossier.json with the
 // vendored make.fun library, exactly as the kit's starter does. The program
 // is deterministic: two runs over the same commit write byte-identical
-// output, which the grader checks. Outside the grader,
+// output, which the grader checks. Recovery cycle 1 (2026-11-27): the game
+// itself gained combos, near-miss bonuses, a telegraphed farmer lunge, a
+// Freedom Rush finale, zone banners and screen-shake juice — the hand-in
+// contract is unchanged. Outside the grader,
 // MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';

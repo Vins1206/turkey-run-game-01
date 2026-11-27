@@ -78,7 +78,7 @@ export function stageShot(name, world) {
       // Frame the shot only when the oven, its flame AND a carving knife
       // are all in view at once — the frame the judge needs to see.
       const oven = world.obstacles.find((o) => o.kind === 'oven'
-        && o.x - world.turkey.x > 0 && o.x - world.turkey.x < 520);
+        && o.x - world.turkey.x > 0 && o.x - world.turkey.x < 400);
       const flameOn = oven && ((world.time + oven.phase) % 2.4) < 1.3;
       const knifeNear = world.knives.some((k) => k.x - world.turkey.x > -100 && k.x - world.turkey.x < 620);
       if (oven && flameOn && knifeNear) break;
@@ -103,6 +103,15 @@ export function stageShot(name, world) {
     stepWorld(world, STEP, autopilot(world, 170), null);
     seconds += STEP;
     if (world.over) break;
+  }
+  // Then wait until a carving knife is actually in frame, so the shot
+  // shows the chase AND the blade, not just an empty stretch of road.
+  let waited = 0;
+  while (waited < 10 && !world.over) {
+    const knifeNear = world.knives.some((k) => k.x - world.turkey.x > -100 && k.x - world.turkey.x < 620);
+    if (knifeNear) break;
+    stepWorld(world, STEP, autopilot(world, 170), null);
+    waited += STEP;
   }
   return { screen: world.over ? SCREEN_OVER : SCREEN_PLAY, best: 0 };
 }

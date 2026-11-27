@@ -12,6 +12,7 @@ export const EVENT_OVER = 2;
 export const EVENT_PICKUP = 4;
 export const EVENT_CAUGHT = 8;
 export const EVENT_ESCAPED = 16;
+export const EVENT_NEAR_MISS = 32;
 
 export const KIND_FENCE = 'fence';
 export const KIND_HAY = 'hay';
@@ -49,12 +50,15 @@ export function createWorld(seed) {
       x: 120, y: GROUND_Y, vy: 0, onGround: true,
       hidden: false, hideTimer: 0, hideCooldown: 0,
       dashTimer: 0, dashCooldown: 0, stumbleTimer: 0,
-      invulnTimer: 0, runPhase: 0, facing: 1,
+      invulnTimer: 0, runPhase: 0, facing: 1, squash: 0,
     },
     farmer: {
       x: -320, y: GROUND_Y, mode: 'chase', searchTimer: 0,
       throwTimer: 2.5, shoutTimer: 2.5, runPhase: 0, found: false,
+      lungeTimer: 0, lungeWindup: 0, lungeCooldown: 0, lungePending: false,
     },
+    combo: 0, comboMult: 1, bestCombo: 1,
+    banner: null, shake: 0, rush: false, rushAnnounced: false,
     obstacles: [],
     knives: [],
     pickups: [],
@@ -126,6 +130,32 @@ function burstFeathers(world, x, y, count) {
   }
 }
 
+function burstDust(world, x, y, count) {
+  for (let i = 0; i < count; i += 1) {
+    world.particles.push({
+      x: x + rangeRandom(world.random, -14, 14), y: y - rangeRandom(world.random, 0, 6),
+      vx: rangeRandom(world.random, -90, 90),
+      vy: rangeRandom(world.random, -90, -10),
+      life: rangeRandom(world.random, 0.25, 0.5),
+      color: world.random() < 0.5 ? '#c9a06a' : '#e8d5a8',
+      size: rangeRandom(world.random, 3, 6),
+    });
+  }
+}
+
+function burstSparkle(world, x, y, count) {
+  for (let i = 0; i < count; i += 1) {
+    world.particles.push({
+      x, y,
+      vx: rangeRandom(world.random, -70, 70),
+      vy: rangeRandom(world.random, -160, -30),
+      life: rangeRandom(world.random, 0.3, 0.6),
+      color: world.random() < 0.5 ? '#ffd94d' : '#fff3d6',
+      size: rangeRandom(world.random, 3, 6),
+    });
+  }
+}
+
 function addFloater(world, x, y, text, color) {
   world.floaters.push({ x, y, text, color: color || '#fff3d6', life: 1.1 });
 }
@@ -136,6 +166,10 @@ function loseLife(world, cause, sounds) {
   world.lives -= 1;
   turkey.invulnTimer = 2.0;
   turkey.stumbleTimer = 0.7;
+  // A hit breaks the corn combo and shakes the screen.
+  world.combo = 0;
+  world.comboMult = 1;
+  world.shake = 10;
   burstFeathers(world, turkey.x, turkey.y - 30, 14);
   if (sounds) sounds.thud();
   if (world.lives <= 0) {
@@ -165,7 +199,26 @@ export function stepWorld(world, dt, input, sounds) {
   world.time += dt;
   const metres = worldMetres(world);
   const { index, zone } = zoneForMetres(metres);
+  // Zone banners: a new stage announces itself, and the last 100 m turn
+  // into a Freedom Rush — the farmer sprints and the knives come faster.
+  if (index !== world.zoneIndex) {
+    if (index === 1) world.banner = { text: 'THE BARN', sub: 'Knives fly faster — stay sharp!', timer: 1.8 };
+    else if (index === 2) world.banner = { text: 'THE KITCHEN', sub: 'Mind the oven — it bites!', timer: 1.8 };
+  }
   world.zoneIndex = index;
+  if (metres >= 800 && !world.rushAnnounced) {
+    world.rush = true;
+    world.rushAnnounced = true;
+    world.banner = { text: 'FREEDOM RUSH!', sub: 'The farmer smells dinner — RUN!', timer: 2.0 };
+  }
+  if (world.banner) {
+    world.banner.timer -= dt;
+    if (world.banner.timer <= 0) world.banner = null;
+  }
+  if (world.shake > 0) world.shake = Math.max(0, world.shake - dt * 30);
+  // Squash and stretch ease back to the turkey's normal shape.
+  if (turkey.squash > 0) turkey.squash = Math.max(0, turkey.squash - dt * 5);
+  else if (turkey.squash < 0) turkey.squash = Math.min(0, turkey.squash + dt * 5);
 
   if (turkey.invulnTimer > 0) turkey.invulnTimer -= dt;
   if (turkey.dashCooldown > 0) turkey.dashCooldown -= dt;
@@ -173,6 +226,9 @@ export function stepWorld(world, dt, input, sounds) {
   if (turkey.stumbleTimer > 0) turkey.stumbleTimer -= dt;
   if (farmer.throwTimer > 0) farmer.throwTimer -= dt;
   if (farmer.shoutTimer > 0) farmer.shoutTimer -= dt;
+  if (farmer.lungeCooldown > 0) farmer.lungeCooldown -= dt;
+  if (farmer.lungeWindup > 0) farmer.lungeWindup -= dt;
+  if (farmer.lungeTimer > 0) farmer.lungeTimer -= dt;
 
   // --- Hiding: duck into a haystack and the farmer loses the trail. ---
   const nearHay = world.obstacles.some((o) => o.kind === KIND_HAY
@@ -219,6 +275,7 @@ export function stepWorld(world, dt, input, sounds) {
     if (input.jumpPressed && turkey.onGround) {
       turkey.vy = TURKEY.jumpVelocity;
       turkey.onGround = false;
+      turkey.squash = -0.6;
       if (sounds) sounds.gobble();
     }
   }
@@ -226,9 +283,12 @@ export function stepWorld(world, dt, input, sounds) {
     turkey.vy += GRAVITY * dt;
     turkey.y += turkey.vy * dt;
     if (turkey.y >= GROUND_Y) {
+      // A hard landing kicks up dust and squashes the turkey flat for a beat.
+      if (turkey.vy > 500) burstDust(world, turkey.x, GROUND_Y, 7);
       turkey.y = GROUND_Y;
       turkey.vy = 0;
       turkey.onGround = true;
+      turkey.squash = 1;
     }
   }
 
@@ -236,6 +296,10 @@ export function stepWorld(world, dt, input, sounds) {
   const gap = turkey.x - farmer.x;
   world.farmerAlarm = gap < 340 && !turkey.hidden;
   if (farmer.mode === 'search') {
+    // Searching cancels any half-started lunge.
+    farmer.lungePending = false;
+    farmer.lungeTimer = 0;
+    farmer.lungeWindup = 0;
     farmer.searchTimer += dt;
     const target = turkey.x - 120;
     if (farmer.searchTimer < 1.2) {
@@ -246,12 +310,28 @@ export function stepWorld(world, dt, input, sounds) {
       farmer.shoutTimer = 0;
       if (sounds) sounds.farmerShout();
     }
+  } else if (farmer.lungeTimer > 0) {
+    // Mid-lunge: a full sprint burst, no throws while he is committed.
+    farmer.x += FARMER.lungeSpeed * dt;
+    farmer.runPhase += dt * (FARMER.lungeSpeed / 30);
+  } else if (farmer.lungePending && farmer.lungeWindup <= 0) {
+    // Windup done — the lunge itself starts now.
+    farmer.lungePending = false;
+    farmer.lungeTimer = FARMER.lungeTime;
+    farmer.x += FARMER.lungeSpeed * dt;
+    farmer.runPhase += dt * (FARMER.lungeSpeed / 30);
+  } else if (farmer.lungeWindup > 0) {
+    // Telegraphed crouch: he slows to a stalk and shouts, giving the
+    // turkey a beat to dash away or dive for a haystack — but only a beat.
+    farmer.x += 240 * dt;
+    farmer.runPhase += dt * 6;
   } else {
     // Proportional pursuit: the further behind he falls, the harder he
     // runs, so the chase stays on screen instead of fading away.
     let chaseSpeed = FARMER.baseSpeed + index * 10;
     if (gap > 380) chaseSpeed += FARMER.sprintBonus;
     chaseSpeed += Math.max(0, gap - 300) * 0.55;
+    if (world.rush) chaseSpeed += 60;
     if (chaseSpeed > 560) chaseSpeed = 560;
     if (turkey.stumbleTimer > 0) chaseSpeed += 30;
     farmer.x += chaseSpeed * dt;
@@ -261,17 +341,28 @@ export function stepWorld(world, dt, input, sounds) {
       world.lastShout = world.random() < 0.5 ? 'HEY! GET BACK HERE!' : 'THAT TURKEY IS MINE!';
       if (sounds) sounds.farmerShout();
     }
+    // Arm the lunge when he closes in: a dash or a haystack answers it.
+    if (!turkey.hidden && farmer.lungeCooldown <= 0 && gap < 140 && gap > 60) {
+      farmer.lungeWindup = FARMER.lungeWindupTime;
+      farmer.lungePending = true;
+      farmer.lungeCooldown = FARMER.lungeCooldown;
+      world.lastShout = 'GOTCHA!';
+      farmer.shoutTimer = 3.2;
+      if (sounds) sounds.farmerShout();
+    }
     // The farmer only throws into open ground: a blade landing on top of a
     // fence the turkey is already jumping would be an unfair stack.
     const clearAhead = !world.obstacles.some((o) => o.x - turkey.x > 0 && o.x - turkey.x < 300);
     // ...and only where the blade will land clear of any obstacle, so the
     // turkey never has to jump a fence and a stuck blade in one arc.
+    // (90 px, not wider: kitchen obstacles sit ~340 px apart, and a wider
+    // window would leave the farmer almost never able to throw at all.)
     const landX = turkey.x + 345 * 0.78 + 150;
-    const clearLanding = !world.obstacles.some((o) => Math.abs(o.x + 20 - landX) < 150);
+    const clearLanding = !world.obstacles.some((o) => Math.abs(o.x + 20 - landX) < 90);
     if (!clearLanding) {
       farmer.throwTimer = 0.4;
     } else if (!turkey.hidden && clearAhead && farmer.throwTimer <= 0 && gap < FARMER.throwRange && gap > 120) {
-      farmer.throwTimer = zone.knifeEvery;
+      farmer.throwTimer = zone.knifeEvery * (world.rush ? 0.8 : 1);
       // A fast, high throw that arcs over the turkey's head and sticks in
       // the dirt about 150 px ahead of where the turkey will be when it
       // lands. The flying blade is spectacle; the stuck blade is the hazard
@@ -281,7 +372,7 @@ export function stepWorld(world, dt, input, sounds) {
       world.knives.push({
         x: startX, y: farmer.y - 62,
         vx: (gap - 44 + 345 * flightTime + 150) / flightTime, vy: -480,
-        spin: 0, stuck: false, stickTimer: 0,
+        spin: 0, stuck: false, stickTimer: 0, nearMiss: false,
       });
       if (sounds) sounds.knifeWhoosh();
     }
@@ -344,6 +435,7 @@ export function stepWorld(world, dt, input, sounds) {
       obstacle.tripped = true;
       turkey.stumbleTimer = 0.7;
       farmer.x += 34;
+      world.shake = 5;
       burstFeathers(world, turkey.x, turkey.y - 30, 6);
       addFloater(world, turkey.x, turkey.y - 80, obstacle.kind === KIND_HAY ? 'TRIP!' : 'OUCH!', '#ffd166');
       if (sounds) sounds.thud();
@@ -356,10 +448,22 @@ export function stepWorld(world, dt, input, sounds) {
     if (knife.stuck) {
       knife.stickTimer -= dt;
     } else {
+      const prevX = knife.x;
       knife.vy += 1400 * dt;
       knife.x += knife.vx * dt;
       knife.y += knife.vy * dt;
       knife.spin += dt * 14;
+      // Near miss: a blade that whistles over a grounded turkey's head
+      // is worth +100 — risk rewarded, and it teaches the dodge.
+      if (!knife.nearMiss && !turkey.hidden && turkey.onGround
+        && prevX < turkey.x && knife.x >= turkey.x
+        && Math.abs(knife.y - (turkey.y - 30)) < 130) {
+        knife.nearMiss = true;
+        world.bonus += 100;
+        addFloater(world, turkey.x, turkey.y - 100, 'CLOSE! +100', '#ffe9a8');
+        if (sounds) sounds.pickup();
+        events |= EVENT_NEAR_MISS;
+      }
       if (knife.y >= GROUND_Y - 6) {
         knife.y = GROUND_Y - 6;
         knife.stuck = true;
@@ -386,8 +490,16 @@ export function stepWorld(world, dt, input, sounds) {
     if (!turkey.hidden && Math.abs(dx) < 34 && Math.abs(dy) < 44) {
       pickup.taken = true;
       if (pickup.kind === KIND_CORN) {
-        world.bonus += 50;
-        addFloater(world, pickup.x, pickup.y - 20, '+50', '#ffd166');
+        // Corn chains into a combo: every 3 in a row without taking a hit
+        // raises the multiplier (up to x4). A hit resets it to x1.
+        world.combo += 1;
+        world.comboMult = Math.min(4, 1 + Math.floor(world.combo / 3));
+        if (world.comboMult > world.bestCombo) world.bestCombo = world.comboMult;
+        const points = 50 * world.comboMult;
+        world.bonus += points;
+        burstSparkle(world, pickup.x, pickup.y, 5);
+        addFloater(world, pickup.x, pickup.y - 20,
+          world.comboMult > 1 ? `+${points} COMBO x${world.comboMult}` : `+${points}`, '#ffd166');
         if (sounds) sounds.pickup();
       } else {
         world.bonus += 200;
