@@ -5,8 +5,12 @@
 // is deterministic: two runs over the same commit write byte-identical
 // output, which the grader checks. Recovery cycle 1 (2026-11-27): the game
 // itself gained combos, near-miss bonuses, a telegraphed farmer lunge, a
-// Freedom Rush finale, zone banners and screen-shake juice — the hand-in
-// contract is unchanged. Outside the grader,
+// Freedom Rush finale, zone banners and screen-shake juice. Recovery
+// cycle 2 (2026-11-28): a real barn interior for stage two, a raised-knife
+// throw telegraph, a pilgrim hat, a synthesized music loop, escape medals
+// (gold/silver/bronze by lives left) with a lives-based escape bonus, and
+// a farmer who gains pace every 100 m — the hand-in contract is unchanged.
+// Outside the grader,
 // MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';

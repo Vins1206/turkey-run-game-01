@@ -57,7 +57,7 @@ export function createWorld(seed) {
       throwTimer: 2.5, shoutTimer: 2.5, runPhase: 0, found: false,
       lungeTimer: 0, lungeWindup: 0, lungeCooldown: 0, lungePending: false,
     },
-    combo: 0, comboMult: 1, bestCombo: 1,
+    combo: 0, comboMult: 1, bestCombo: 1, escapeBonus: 0,
     banner: null, shake: 0, rush: false, rushAnnounced: false,
     obstacles: [],
     knives: [],
@@ -332,6 +332,9 @@ export function stepWorld(world, dt, input, sounds) {
     if (gap > 380) chaseSpeed += FARMER.sprintBonus;
     chaseSpeed += Math.max(0, gap - 300) * 0.55;
     if (world.rush) chaseSpeed += 60;
+    // The whole run ramps: every 100 m the farmer finds a little more
+    // pace, so the farmyard and the kitchen are not the same chase.
+    chaseSpeed += Math.min(18, Math.floor(metres / 100) * 2);
     if (chaseSpeed > 560) chaseSpeed = 560;
     if (turkey.stumbleTimer > 0) chaseSpeed += 30;
     farmer.x += chaseSpeed * dt;
@@ -531,6 +534,11 @@ export function stepWorld(world, dt, input, sounds) {
 
   // --- Escape: reach Freedom Woods and the turkey is free. ---
   if (worldMetres(world) >= ESCAPE_METRES) {
+    // Escape bonus: every life carried home is worth 500, so the score
+    // chase rewards a clean run, not just a finished one.
+    world.escapeBonus = world.lives * 500;
+    world.bonus += world.escapeBonus;
+    addFloater(world, turkey.x, turkey.y - 110, `ESCAPE BONUS +${world.escapeBonus}`, '#7dd87d');
     world.over = true;
     world.won = true;
     world.cause = 'escaped';

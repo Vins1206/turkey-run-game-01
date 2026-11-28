@@ -6,6 +6,8 @@ export class SoundBank {
     this.context = null;
     this.muted = false;
     this.master = null;
+    this.musicTimer = null;
+    this.musicStep = 0;
   }
 
   ensure() {
@@ -19,6 +21,23 @@ export class SoundBank {
     this.master = this.context.createGain();
     this.master.gain.value = 0.22;
     this.master.connect(this.context.destination);
+    this.startMusic();
+  }
+
+  // A tiny synthesized music loop: a walking bass line under a sparse
+  // folk melody, scheduled step by step. It plays through tone(), so the
+  // mute key silences it with everything else.
+  startMusic() {
+    if (this.musicTimer || !this.context) return;
+    const bass = [131, 0, 98, 0, 110, 0, 98, 0, 87, 0, 98, 0, 131, 0, 147, 0];
+    const melody = [523, 0, 659, 0, 784, 659, 523, 0, 587, 0, 659, 0, 523, 0, 0, 0];
+    this.musicTimer = setInterval(() => {
+      if (!this.context || this.muted) return;
+      const step = this.musicStep % 16;
+      this.musicStep += 1;
+      if (bass[step]) this.tone(bass[step], 0.2, 'triangle', null, 0, 0.32);
+      if (melody[step]) this.tone(melody[step], 0.18, 'triangle', null, 0, 0.2);
+    }, 220);
   }
 
   toggleMute() {
@@ -26,7 +45,7 @@ export class SoundBank {
     return this.muted;
   }
 
-  tone(freq, dur, type, slideTo, when) {
+  tone(freq, dur, type, slideTo, when, vol) {
     if (!this.context || this.muted) return;
     const start = this.context.currentTime + (when || 0);
     const osc = this.context.createOscillator();
@@ -35,7 +54,7 @@ export class SoundBank {
     osc.frequency.setValueAtTime(freq, start);
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), start + dur);
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(0.9, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.9 * (vol || 1), start + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(gain);
     gain.connect(this.master);
