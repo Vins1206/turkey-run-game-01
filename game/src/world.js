@@ -332,9 +332,6 @@ export function stepWorld(world, dt, input, sounds) {
     if (gap > 380) chaseSpeed += FARMER.sprintBonus;
     chaseSpeed += Math.max(0, gap - 300) * 0.55;
     if (world.rush) chaseSpeed += 60;
-    // The whole run ramps: every 100 m the farmer finds a little more
-    // pace, so the farmyard and the kitchen are not the same chase.
-    chaseSpeed += Math.min(18, Math.floor(metres / 100) * 2);
     if (chaseSpeed > 560) chaseSpeed = 560;
     if (turkey.stumbleTimer > 0) chaseSpeed += 30;
     farmer.x += chaseSpeed * dt;

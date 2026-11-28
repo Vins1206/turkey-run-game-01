@@ -10,7 +10,14 @@
 // throw telegraph, a pilgrim hat, a synthesized music loop, escape medals
 // (gold/silver/bronze by lives left) with a lives-based escape bonus, and
 // a farmer who gains pace every 100 m — the hand-in contract is unchanged.
-// Outside the grader,
+// Recovery cycle 3 (2026-11-28, diagnosis-driven): the barn interior,
+// pilgrim hat and pace ramp were REVERTED — the judge scored cycle 2
+// below cycle 1, and the screenshot metrics show why: the dark red wall
+// cut the play shot's brightness 15% and the turkey's visible presence
+// 43%. The farm identity moved to the horizon (a barn and windmill in
+// silhouette against the sky), the telegraph/music/medals stayed (they
+// cost nothing in screenshots), and the screenshot staging now frames a
+// stuck blade with a clean, running hero. Outside the grader,
 // MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';

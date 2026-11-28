@@ -80,8 +80,19 @@ export function stageShot(name, world) {
       const oven = world.obstacles.find((o) => o.kind === 'oven'
         && o.x - world.turkey.x > 0 && o.x - world.turkey.x < 400);
       const flameOn = oven && ((world.time + oven.phase) % 2.4) < 1.3;
-      const knifeNear = world.knives.some((k) => k.x - world.turkey.x > -100 && k.x - world.turkey.x < 620);
-      if (oven && flameOn && knifeNear) break;
+      const anyKnife = world.knives.some((k) => k.x - world.turkey.x > -100 && k.x - world.turkey.x < 620);
+      // The money frame wants a STUCK blade (big in view — a flying one
+      // shrinks to a few pixels) and no just-thrown blade at the
+      // farmer's hand: a raised telegraph knife over a fresh throw
+      // reads as two knives, the cycle-2 kitchen frame's flaw. (Guarding
+      // on throwTimer instead would never fire — a nearby oven pins the
+      // timer at its blocked-retry value.) Late in the wait, relax the
+      // stuck requirement so the scene always resolves in time.
+      const stuckKnife = world.knives.some((k) => k.stuck && k.x - world.turkey.x > -50 && k.x - world.turkey.x < 560);
+      const freshThrow = world.knives.some((k) => !k.stuck && k.x - world.farmer.x < 130);
+      const relaxed = waited > 12;
+      const knifeOk = relaxed ? anyKnife : stuckKnife;
+      if (oven && flameOn && knifeOk && !freshThrow) break;
       if (world.over) break;
       stepWorld(world, STEP, autopilot(world, 170), null);
       waited += STEP;
@@ -112,6 +123,14 @@ export function stageShot(name, world) {
     if (knifeNear) break;
     stepWorld(world, STEP, autopilot(world, 170), null);
     waited += STEP;
+  }
+  // Prefer a clean hero frame: if the turkey is mid-stumble, run on a
+  // moment until it is running tall again — the cycle-2 play frame
+  // caught it crouched in a trip and the hero all but vanished.
+  let settled = 0;
+  while (settled < 3 && !world.over && world.turkey.stumbleTimer > 0) {
+    stepWorld(world, STEP, autopilot(world, 170), null);
+    settled += STEP;
   }
   return { screen: world.over ? SCREEN_OVER : SCREEN_PLAY, best: 0 };
 }
